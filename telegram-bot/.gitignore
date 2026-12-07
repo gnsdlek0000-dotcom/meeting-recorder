@@ -1,0 +1,7 @@
+.env
+config.yaml
+*.session
+*.session-journal
+state.json
+__pycache__/
+venv/
