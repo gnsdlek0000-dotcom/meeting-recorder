@@ -33,9 +33,10 @@ header{display:flex;align-items:center;justify-content:space-between}
 h1{font-size:20px;margin:0;letter-spacing:-.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
 label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
-input[type=text],input[type=password],input[type=url]{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;
+input[type=text],input[type=password],input[type=url],select{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;
   border:1px solid var(--line);background:var(--bg);color:var(--text);outline:none}
-input:focus{border-color:var(--accent)}
+input:focus,select:focus{border-color:var(--accent)}
+select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 55%,calc(100% - 14px) 55%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
 button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--btn);color:var(--text);cursor:pointer;
   -webkit-tap-highlight-color:transparent}
 button:disabled{opacity:.45;cursor:default}
@@ -135,7 +136,21 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
       </div>
     </div>
     <div style="margin-top:12px">
+      <label for="purpose">📋 무엇을 정리할까요? (목적에 맞게 요약 틀이 바뀌어요)</label>
+      <select id="purpose">
+        <option value="auto">🤖 자동 — 내용 보고 알아서</option>
+        <option value="meeting">🗂 회의 내용 정리 — 안건·결정·할 일</option>
+        <option value="edu">🎓 집체 교육 정리 — 핵심 가르침·적용점</option>
+        <option value="feedback">🙋 인원별 피드백 정리 — 사람마다 현황·피드백</option>
+        <option value="plan">🛠 문제 해결·전략 — 현황·원인·대책</option>
+        <option value="report">📊 보고·공유 — 항목별 수치·후속 조치</option>
+        <option value="event">📅 행사·일정 준비 — 일정·역할·준비물</option>
+        <option value="sermon">📖 말씀·설교 정리 — 본문·요지·적용</option>
+      </select>
+    </div>
+    <div style="margin-top:12px">
       <label>👥 참석자 (미리 정해 두면 참석자 구분이 더 정확해요)</label>
+      <div class="banner ok" id="attTip" style="margin:4px 0 8px;text-align:left;font-size:13px">💡 녹음 전에 <b>몇 명</b>이 <b>누가</b> 참여하는지 적어 주세요. 녹음을 시작하면 처음에 "오늘 참석자는 ○명, 김○○, 이○○입니다"처럼 <b>말로 한 번 소개</b>해 주면 누가 말했는지 훨씬 정확해져요.</div>
       <div class="row" style="align-items:center;gap:8px">
         <button type="button" id="attMinus" style="flex:none;width:44px;padding:10px 0">−</button>
         <input type="text" id="attendees" inputmode="numeric" placeholder="모름" maxlength="2" style="flex:none;width:64px;text-align:center;font-weight:600">
@@ -152,6 +167,7 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     <div class="recorder">
       <div class="timer" id="timer">00:00</div>
       <div class="state" id="state">버튼을 눌러 녹음을 시작하세요</div>
+      <div class="banner warn hidden" id="recWarn" style="margin-top:10px;text-align:left"></div>
       <div class="meter"><i id="level"></i></div>
       <button class="rec-btn" id="recBtn" aria-label="녹음 시작"><span></span></button>
       <div class="sub-actions">
@@ -353,6 +369,16 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
   });
   renderMode();
 
+  // ── 요약 방식(목적): 자동 / 회의 / 집체 교육 / 인원별 피드백 … → 서버 요약 틀이 바뀜 ──
+  $('purpose').value = store('mr_purpose') || 'auto';
+  if (!$('purpose').value) $('purpose').value = 'auto';
+  $('purpose').onchange = function () { store('mr_purpose', $('purpose').value); };
+  function purpose() { return $('purpose').value || 'auto'; }
+  function attTip() { $('attTip').classList.toggle('hidden', !!(attendees() && namesList().length)); }
+  attTip();
+  $('names').addEventListener('input', attTip); $('attendees').addEventListener('input', attTip);
+  $('attMinus').addEventListener('click', attTip); $('attPlus').addEventListener('click', attTip);
+
   // ── 취소: 전송 중이거나 접수 후 처리 중인 회의를 멈춤. 녹음은 "보내지 못한 녹음"으로 돌려놓음 ──
   var cur = null; // { item, jobId, jobP, cancelled }
   function showCancel(on) { $('cancelBtn').classList.toggle('hidden', !on); }
@@ -398,6 +424,8 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
 
   function startRec() {
     if (!cfg.url) { showSettings(true); return; }
+    if (!attendees() && !namesList().length &&
+        !confirm('참석 인원과 이름이 비어 있어요.\n\n몇 명이, 누가 참여하는지 적어 두면 누가 말했는지 더 정확하게 정리돼요. (녹음 시작 후 "오늘 참석자는 ○명, ○○○입니다"라고 말로 소개해도 좋아요)\n\n그래도 바로 녹음을 시작할까요?')) { $('names').focus(); return; }
     var mime = pickMime();
     if (mime === null || !navigator.mediaDevices) { alert('이 브라우저는 녹음을 지원하지 않아요. 사파리나 크롬 최신 버전에서 열어 주세요.'); return; }
     navigator.mediaDevices.getUserMedia(MIC)
@@ -406,7 +434,8 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
         rec = { id: id, stream: stream, mime: mime, elapsed: 0, lastResume: Date.now(), seg: -1, segStartElapsed: 0,
           saving: Promise.resolve(), stopping: false, mem: [],
           meta: { id: id, title: $('title').value.trim() || defaultTitle(), attendees: attendees(), names: namesStr(), mime: mime || 'audio/webm',
-            recordedAt: new Date().toISOString(), status: 'recording', segInfo: [], mode: mode } };
+            recordedAt: new Date().toISOString(), status: 'recording', segInfo: [], mode: mode, purpose: purpose() } };
+        $('recWarn').classList.add('hidden');
         liveStart(rec);
         lvStart(rec);
         meter(stream); // 먼저 음량 보정 경로를 만들어 첫 구간부터 적용
@@ -451,6 +480,15 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
 
   function tick() {
     if (!rec) return;
+    var nowT = Date.now();
+    // 화면이 꺼지거나 앱이 뒤로 가면 폰이 이 앱을 멈춰서 녹음도 멈춤 → 돌아왔을 때 알려 줌
+    if (rec.lastTick && nowT - rec.lastTick > 15000 && rec.mr && rec.mr.state !== 'paused') {
+      rec.lostSec = (rec.lostSec || 0) + Math.round((nowT - rec.lastTick) / 1000);
+      var w = $('recWarn');
+      w.textContent = '⚠️ 화면이 꺼졌거나 다른 앱으로 가 있던 약 ' + Math.max(1, Math.round(rec.lostSec / 60)) + '분은 녹음되지 않았을 수 있어요. 회의 중에는 이 화면을 켜 둔 채로 두세요. (폰 설정 → 화면 자동 잠금 "안 함"을 권해요)';
+      w.classList.remove('hidden');
+    }
+    rec.lastTick = nowT;
     var e = elapsed();
     $('timer').textContent = fmt(e);
     var segLen = rec.seg === 0 ? FIRST_SEGMENT_SEC : SEGMENT_SEC; // 첫 구간은 짧게 → 화면에 녹취가 빨리 뜸
@@ -559,7 +597,7 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
   // 녹음을 멈추면 남은 건 마지막 10초 조각뿐이라 거의 바로 접수됨. 중간에 실패하면 예전 방식(통째로 전송)으로 자동 전환
   function liveStart(r) {
     r.live = { ok: true, idx: {}, q: Promise.resolve() };
-    r.live.jobP = api({ action: 'livestart', title: r.meta.title, attendees: r.meta.attendees, names: r.meta.names, recordedAt: r.meta.recordedAt, mode: r.meta.mode, vocab: cfg.vocab })
+    r.live.jobP = api({ action: 'livestart', title: r.meta.title, attendees: r.meta.attendees, names: r.meta.names, recordedAt: r.meta.recordedAt, mode: r.meta.mode, purpose: r.meta.purpose || 'auto', vocab: cfg.vocab })
       .then(function (res) { r.meta.liveJobId = res.jobId; saveMeta(); return res.jobId; })
       .catch(function () { r.live.ok = false; return null; });
   }
@@ -780,7 +818,7 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     if (!lines.length && (force ? all.length < 30 : true)) return;
     me.sumBusy = true; me.sumAt = now; me.sent = to;
     var at = fmt(sec || 0);
-    api({ action: 'livesum', lines: lines, ctx: ctx, all: all, vocab: cfg.vocab, names: namesStr(), attendees: attendees() }).then(function (res) {
+    api({ action: 'livesum', lines: lines, ctx: ctx, all: all, vocab: cfg.vocab, names: namesStr(), attendees: attendees(), purpose: purpose() }).then(function (res) {
       if (LV !== me) return;
       var byI = {}; (res.fixed || []).forEach(function (f) { byI[f.i] = f.x; });
       for (var k = from; k < to; k++) { var c = me.caps[k]; if (c) { if (byI[c.i] && !c.user) c.fx = byI[c.i]; c.done = true; } }
@@ -916,7 +954,7 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     var f = this.files[0]; this.value = '';
     if (!f) return;
     var mime = f.type || guessMime(f.name);
-    var item = { id: 'f' + Date.now(), title: f.name.replace(/\.[^.]+$/, '').slice(0, 80) || defaultTitle(), attendees: attendees(), names: namesStr(),
+    var item = { id: 'f' + Date.now(), title: f.name.replace(/\.[^.]+$/, '').slice(0, 80) || defaultTitle(), attendees: attendees(), names: namesStr(), purpose: purpose(),
       mime: mime, recordedAt: new Date(f.lastModified || Date.now()).toISOString(), status: 'pending' };
     durationOf(f).then(function (d) {
       item.duration = d;
@@ -962,7 +1000,7 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     var jobId, c = cur = { item: item, cancelled: false }; showCancel(true);
     var stop = function () { if (c.cancelled) throw 'cancelled'; };
     if (item.liveJobId) { api({ action: 'abort', jobId: item.liveJobId }).catch(function () {}); delete item.liveJobId; }
-    api({ action: 'start', title: item.title, attendees: item.attendees || 0, names: item.names || '', recordedAt: item.recordedAt, segments: plan, mode: item.mode || mode, vocab: cfg.vocab })
+    api({ action: 'start', title: item.title, attendees: item.attendees || 0, names: item.names || '', recordedAt: item.recordedAt, segments: plan, mode: item.mode || mode, purpose: item.purpose || purpose(), vocab: cfg.vocab })
       .then(function (r) {
         jobId = c.jobId = r.jobId;
         stop();
