@@ -16,7 +16,15 @@
 | 키워드·멘션 알림 | `config.yaml` 의 `watch` |
 | 매일/매주 자동 작업 | `config.yaml` 의 `jobs` (요약·보내기·버튼 누르기) |
 
-## 설치 (Python 3.10 이상)
+## 가장 쉬운 실행
+1. Python 3.10 이상 설치 (Windows는 설치할 때 "Add Python to PATH" 체크)
+2. 이 폴더를 받아서
+   - Windows: `start.bat` 더블클릭
+   - Mac/Linux: 터미널에서 `./start.sh`
+3. 처음 한 번만: 키 3개 입력 → 전화번호 → 텔레그램으로 온 인증코드 입력
+4. 텔레그램 '저장된 메시지'에 "🤖 비서 시작"이 오면 끝. `!help` 입력
+
+## 직접 설치 (Python 3.10 이상)
 ```bash
 cd telegram-bot
 python3 -m venv venv && source venv/bin/activate

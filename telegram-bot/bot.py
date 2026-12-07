@@ -25,6 +25,29 @@ from telethon.tl.types import Channel, Chat, User
 from summarizer import Summarizer
 
 BASE = Path(__file__).resolve().parent
+
+
+def first_run_setup() -> None:
+    """처음 실행이면 키를 물어보고 .env / config.yaml 을 만든다."""
+    env = BASE / ".env"
+    if not env.exists():
+        from getpass import getpass
+        print("=== 처음 실행: 키 입력 (my.telegram.org / console.anthropic.com) ===")
+        api_id = input("TG_API_ID (숫자): ").strip()
+        api_hash = getpass("TG_API_HASH (입력해도 화면에 안 보임): ").strip()
+        claude = getpass("ANTHROPIC_API_KEY (요약 안 쓰면 그냥 Enter): ").strip()
+        env.write_text(
+            f"TG_API_ID={api_id}\nTG_API_HASH={api_hash}\nANTHROPIC_API_KEY={claude}\n",
+            encoding="utf-8",
+        )
+        print(".env 저장 완료\n")
+    cfg = BASE / "config.yaml"
+    if not cfg.exists():
+        cfg.write_text((BASE / "config.example.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+        print("config.yaml 을 기본값으로 만들었습니다. 정기 작업/알림은 이 파일에서 설정하세요.\n")
+
+
+first_run_setup()
 load_dotenv(BASE / ".env")
 
 logging.basicConfig(
