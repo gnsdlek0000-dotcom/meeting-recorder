@@ -7,6 +7,7 @@
 명령은 내가 '저장된 메시지'에 직접 쓴 것만 받으므로 다른 사람은 조작할 수 없다.
 """
 import asyncio
+import html
 import json
 import logging
 import os
@@ -262,6 +263,93 @@ async def do_click(spec, button_text) -> str:
     return f"⚠️ {chat_name(entity)} 의 최근 메시지에서 '{button_text}' 버튼을 찾지 못했습니다."
 
 
+def _match_users(people, specs):
+    """@username / 숫자 ID / 이름 일부 로 참여자 고르기."""
+    chosen, unknown = {}, []
+    for spec in specs:
+        s = str(spec).strip().lstrip("@").casefold()
+        hits = [
+            u for u in people
+            if (u.username or "").casefold() == s or str(u.id) == s or s in chat_name(u).casefold()
+        ]
+        if not hits:
+            unknown.append(str(spec))
+        for u in hits:
+            chosen[u.id] = u
+    return list(chosen.values()), unknown
+
+
+async def find_missing(job):
+    """remind 작업: 정해진 시간 이후로 글을 안 올린 사람 찾기."""
+    entity = await resolve_chat(job["chat"])
+    now = datetime.now(TZ)
+    hh, mm = (int(x) for x in str(job.get("since", "00:00")).split(":"))
+    start = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if start > now:
+        start -= timedelta(days=1)
+
+    me = await client.get_me()
+    people = [
+        u for u in await client.get_participants(entity)
+        if not u.bot and not u.deleted and u.id != me.id
+    ]
+    unknown = []
+    members = job.get("members") or "all"
+    if members != "all":
+        people, unknown = _match_users(people, members)
+    if job.get("exclude"):
+        excluded, _ = _match_users(people, job["exclude"])
+        ex_ids = {u.id for u in excluded}
+        people = [u for u in people if u.id not in ex_ids]
+
+    keyword = (job.get("keyword") or "").casefold()
+    need_photo = job.get("need_photo", False)
+    posted = set()
+    async for m in client.iter_messages(entity):
+        if m.date < start:
+            break
+        if m.action:
+            continue
+        if keyword and keyword not in (m.message or "").casefold():
+            continue
+        if need_photo and not (m.photo or m.video or m.document):
+            continue
+        posted.add(m.sender_id)
+
+    missing = [u for u in people if u.id not in posted]
+    return entity, start, people, missing, unknown
+
+
+def mention_html(u) -> str:
+    return f'<a href="tg://user?id={u.id}">{html.escape(chat_name(u))}</a>'
+
+
+async def do_remind(job, preview=False) -> str:
+    entity, start, people, missing, unknown = await find_missing(job)
+    room = chat_name(entity)
+    head = f"[{job.get('name')}] {room} · {start.strftime('%m-%d %H:%M')} 이후"
+    note = f"\n⚠️ 방에서 못 찾은 사람: {', '.join(unknown)}" if unknown else ""
+    if not missing:
+        return f"✅ {head}: {len(people)}명 모두 올렸어요.{note}"
+    names = ", ".join(chat_name(u) for u in missing)
+    if preview:
+        return f"👀 {head}\n안 올린 사람 {len(missing)}/{len(people)}명: {names}\n(아직 태그 안 함){note}"
+    template = job.get("text") or "{tags}\n아직 글을 안 올리셨어요! 🙏"
+    tags = " ".join(mention_html(u) for u in missing)
+    await client.send_message(
+        entity, html.escape(template).replace("{tags}", tags), parse_mode="html"
+    )
+    return f"📣 {head}\n{len(missing)}명 태그했어요: {names}{note}"
+
+
+def find_job(name: str) -> dict:
+    needle = name.strip().casefold()
+    for j in JOBS:
+        if needle and needle in str(j.get("name", "")).casefold():
+            return j
+    raise ValueError(f"'{name}' 작업이 없습니다. {PREFIX}jobs 로 이름을 확인하세요.")
+
+
 # ---------------------------------------------------------------- 명령어
 HELP = f"""🤖 사용 가능한 명령 ('저장된 메시지'에 입력)
 
@@ -272,6 +360,8 @@ HELP = f"""🤖 사용 가능한 명령 ('저장된 메시지'에 입력)
 {PREFIX}click 방 | 버튼글자 — 최근 메시지의 버튼 누르기
 {PREFIX}digest — 정기 요약(digest) 작업 지금 실행
 {PREFIX}jobs — 정기 작업 목록과 다음 실행 시각
+{PREFIX}check 작업이름 — 안 올린 사람 미리 보기 (태그 안 함)
+{PREFIX}run 작업이름 — 정기 작업 지금 바로 실행
 {PREFIX}ping — 살아있는지 확인
 
 방: 이름 일부, @username, 숫자 ID, me
@@ -332,6 +422,19 @@ async def cmd_jobs(arg):
     return "⏰ 정기 작업\n" + ("\n".join(lines) or "(없음)")
 
 
+async def cmd_check(arg):
+    job = find_job(arg)
+    if job.get("action") != "remind":
+        return "check 는 remind(안 올린 사람 태그) 작업에만 쓸 수 있어요."
+    return await do_remind(job, preview=True)
+
+
+async def cmd_run(arg):
+    job = find_job(arg)
+    await make_job(job)()
+    return ""
+
+
 async def cmd_ping(arg):
     return "🏓 동작 중"
 
@@ -345,6 +448,7 @@ COMMANDS = {
     "chats": cmd_chats, "read": cmd_read, "sum": cmd_sum,
     "send": cmd_send, "click": cmd_click, "digest": cmd_digest,
     "jobs": cmd_jobs, "ping": cmd_ping,
+    "check": cmd_check, "확인": cmd_check, "run": cmd_run, "실행": cmd_run,
 }
 
 
@@ -407,6 +511,8 @@ def make_job(job: dict):
                     await say(f"[{job.get('name')}] {result}")
             elif action == "summarize":
                 await say(await do_summarize(job["chat"], job.get("count", 100)))
+            elif action == "remind":
+                await say(await do_remind(job))
         except Exception as e:
             log.exception("정기 작업 실패")
             await say(f"⚠️ 정기 작업 '{job.get('name')}' 실패: {e}")
@@ -416,7 +522,7 @@ def make_job(job: dict):
 
 def setup_jobs():
     for i, job in enumerate(JOBS):
-        if job.get("action") not in ("digest", "send", "click", "summarize"):
+        if job.get("action") not in ("digest", "send", "click", "summarize", "remind"):
             raise SystemExit(f"jobs[{i}] action 이 올바르지 않습니다: {job.get('action')}")
         scheduler.add_job(
             make_job(job),
