@@ -1,7 +1,7 @@
 #!/bin/bash
 # 내일 맥미니에서 한 번에: (1) 광산대학 사이트 v120 배포  (2) 텔레그램 자동 알림 설정
 # 실행: 터미널에 아래 한 줄
-#   curl -fsSL https://raw.githubusercontent.com/gnsdlek0000-dotcom/meeting-recorder/claude/pensive-goldberg-zk1teg/내일_맥미니/한번에.sh -o ~/한번에.sh && bash ~/한번에.sh
+#   curl -fsSL https://raw.githubusercontent.com/gnsdlek0000-dotcom/meeting-recorder/claude/pensive-goldberg-zk1teg/mac-tomorrow/run_all.sh -o ~/run_all.sh && bash ~/run_all.sh
 # 하나가 실패해도 다음 것은 계속해요. 끝에 결과를 모아서 보여 줘요.
 
 say() { printf "\n\033[1;35m▶ %s\033[0m\n" "$1"; }
