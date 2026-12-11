@@ -1,0 +1,5 @@
+telethon>=1.36,<2
+playwright>=1.45
+openpyxl>=3.1
+pillow>=10
+pyyaml>=6

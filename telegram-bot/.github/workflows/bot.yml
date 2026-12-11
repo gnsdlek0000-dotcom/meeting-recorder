@@ -1,0 +1,88 @@
+name: 광산 자동 알림
+
+# 시간은 UTC 기준이에요. (한국 시간 = UTC + 9시간)
+on:
+  schedule:
+    - cron: "0 1 * * *"    # 10:00  만남 기록 갱신 + 창출점검표
+    - cron: "0 13 * * *"   # 22:00  창출점검 태그
+    - cron: "0 14 * * *"   # 23:00  만남 결과 태그 + 창출점검 마지막 태그
+    - cron: "0 17 * * *"   # 02:00  만남분석 엑셀 캡처
+    - cron: "0 0 * * 0"    # 일 09:00  지역 화면 캡처
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "할 일"
+        type: choice
+        options: [setup, morning, check22, night23, excel, weekly]
+        default: setup
+      dry_run:
+        description: "시험 모드 (모두 '나의 저장한 메시지'로만 보내요)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 할 일 고르기
+        id: pick
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ inputs.job }}
+          INPUT_DRY: ${{ inputs.dry_run }}
+        run: |
+          case "$SCHEDULE" in
+            "0 1 * * *")  job=morning ;;
+            "0 13 * * *") job=check22 ;;
+            "0 14 * * *") job=night23 ;;
+            "0 17 * * *") job=excel ;;
+            "0 0 * * 0")  job=weekly ;;
+            *)            job="$INPUT_JOB" ;;
+          esac
+          dry=false
+          if [ -z "$SCHEDULE" ] && [ "$INPUT_DRY" = "true" ]; then dry=true; fi
+          echo "job=$job" >> "$GITHUB_OUTPUT"
+          echo "dry=$dry" >> "$GITHUB_OUTPUT"
+          echo "할 일: $job / 시험 모드: $dry"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 브라우저 설치 (캡처할 때만)
+        if: steps.pick.outputs.job == 'excel' || steps.pick.outputs.job == 'weekly'
+        run: |
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+
+      - name: 실행
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          SITE_ID: ${{ secrets.SITE_ID }}
+          SITE_PW: ${{ secrets.SITE_PW }}
+          DRY_RUN: ${{ steps.pick.outputs.dry }}
+        run: python run.py "${{ steps.pick.outputs.job }}"
+
+      - name: 화면 기록 남기기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-${{ steps.pick.outputs.job }}
+          path: debug/
+          if-no-files-found: ignore
+          retention-days: 7
