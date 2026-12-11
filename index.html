@@ -71,6 +71,8 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
 .item .m{font-size:12.5px;color:var(--muted);margin:3px 0 10px}
 .item .row button{padding:9px 10px;font-size:14px}
 .section-title{font-size:13px;color:var(--muted);margin:2px 4px 0}
+.group-title{font-size:15px;font-weight:700;margin:10px 4px -4px;letter-spacing:-.01em}
+.group-title small{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px}
 .hidden{display:none!important}
 .file-btn{position:relative;overflow:hidden;text-align:center}
 .file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -102,6 +104,8 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     <button class="ghost" id="openSettings" aria-label="설정">⚙️ 설정</button>
   </header>
 
+  <div class="group-title">📱 이 기기에 저장<small>설정 · 녹음 옵션 · 녹음 파일 — 이 폰에만 남아요</small></div>
+
   <!-- 설정 -->
   <section class="card stack hidden" id="settings">
     <div>
@@ -117,15 +121,15 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
       <textarea id="vocab" rows="4" style="width:100%;font:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical" placeholder="비워 두면 기본 단어장: 복음방, 따기, 센터, 교관, 구역장, 지플랜 …"></textarea>
       <div class="hint" style="margin-top:4px">녹취에서 잘못 들린 말을 이 단어들 위주로 바로잡아요.</div>
     </div>
-    <div>
-      <label>📚 녹음하면서 배운 단어 <span class="hint" style="margin:0">(두 번 이상 나온 단어부터 교정에 써요 · ✕로 지우기)</span></label>
-      <div id="learned" class="hint" style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px">불러오는 중…</div>
-    </div>
     <div class="row">
       <button class="primary" id="saveSettings">저장하고 연결 확인</button>
     </div>
     <div id="settingsMsg"></div>
   </section>
+
+  <!-- 보내지 못한 녹음 -->
+  <div class="section-title hidden" id="pendingTitle">📂 보내지 못한 녹음</div>
+  <section class="list" id="pendingList"></section>
 
   <!-- 녹음 -->
   <section class="card" id="mainCard">
@@ -178,6 +182,8 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
       폰은 말하는 사람들 가운데에 두면 참석자 구분이 더 정확해요. 정확 모드 한도를 다 쓰면 자동으로 긴 회의 모드처럼 처리돼요.</p>
   </section>
 
+  <div class="group-title">☁️ 서버(구글)에 저장<small>녹취 · 요약 · 배운 단어 — 서버로 보내 처리하고 텔레그램으로 받아요</small></div>
+
   <!-- 실시간 녹취·중간 요약 -->
   <section class="card hidden" id="liveCard">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -217,9 +223,18 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     </label>
   </section>
 
-  <!-- 보내지 못한 녹음 -->
-  <div class="section-title hidden" id="pendingTitle">보내지 못한 녹음 (이 기기에 저장됨)</div>
-  <section class="list" id="pendingList"></section>
+  <!-- 배운 단어 (서버에 저장) -->
+  <details class="card" id="learnedCard">
+    <summary style="font-weight:600;cursor:pointer">📚 녹음하면서 배운 단어</summary>
+    <div class="hint" style="margin:6px 0 0">두 번 이상 나온 단어부터 교정에 써요 · ✕로 지우기</div>
+    <div id="learned" class="hint" style="margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px">불러오는 중…</div>
+  </details>
+
+
+
+
+
+
 </main>
 
 <script>
@@ -264,6 +279,7 @@ button.ghost{background:transparent;color:var(--muted);padding:8px 10px}
     }).catch(function () { if (box) box.textContent = '불러오지 못했어요.'; });
   }
   if (cfg.url) setTimeout(loadLearned, 1500);
+  $('learnedCard').addEventListener('toggle', function () { if ($('learnedCard').open) loadLearned(); });
   $('serverUrl').value = cfg.url; $('password').value = cfg.pw; $('vocab').value = cfg.vocab;
   if (!cfg.url || !cfg.pw) showSettings(true);
   $('openSettings').onclick = function () { showSettings($('settings').classList.contains('hidden')); if (!$('settings').classList.contains('hidden')) loadLearned(); };
